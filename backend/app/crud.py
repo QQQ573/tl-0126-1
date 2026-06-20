@@ -26,27 +26,35 @@ def get_students(
     min_age: int = None,
     max_age: int = None,
 ):
+    today = date.today()
     query = db.query(models.Student).filter(models.Student.deleted_at.is_(None))
-    
+
     if name:
         query = query.filter(models.Student.name.contains(name))
-    
-    students = query.all()
-    
-    filtered = []
+
+    if min_age is not None:
+        try:
+            max_birth = today.replace(year=today.year - min_age)
+        except ValueError:
+            max_birth = today.replace(year=today.year - min_age, day=28)
+        query = query.filter(models.Student.birth_date <= max_birth)
+
+    if max_age is not None:
+        try:
+            min_birth = today.replace(year=today.year - max_age - 1)
+        except ValueError:
+            min_birth = today.replace(year=today.year - max_age - 1, day=28)
+        query = query.filter(models.Student.birth_date > min_birth)
+
+    total = query.count()
+    students = query.offset(skip).limit(limit).all()
+
+    items = []
     for student in students:
-        age = calculate_age(student.birth_date)
-        if min_age is not None and age < min_age:
-            continue
-        if max_age is not None and age > max_age:
-            continue
         student_dict = {c.name: getattr(student, c.name) for c in student.__table__.columns}
-        student_dict['age'] = age
-        filtered.append(student_dict)
-    
-    total = len(filtered)
-    items = filtered[skip:skip + limit]
-    
+        student_dict['age'] = calculate_age(student.birth_date)
+        items.append(student_dict)
+
     return total, items
 
 
